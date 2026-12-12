@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1" />
   <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data:; connect-src 'none'; base-uri 'none'; form-action 'none'" />
   <meta name="referrer" content="no-referrer" />
-  <title>LicketySplit — Read-Only Guest Snapshot</title>
+  <title>LicketySplit — Shared group summary</title>
   <style>
     :root {
       color-scheme: light dark;
@@ -70,9 +70,9 @@
 </head>
 <body>
   <main>
-    <div class="badge">E2EE Read-Only Snapshot · Decrypted in Your Browser</div>
-    <h1 id="title">Decrypting snapshot…</h1>
-    <div class="sub" id="subtitle">Zero data leaves your device — the decryption key lives only in the URL fragment (#).</div>
+    <div class="badge">Shared from LicketySplit · View only</div>
+    <h1 id="title">Opening…</h1>
+    <div class="sub" id="subtitle">Loading the group summary.</div>
     <div id="app"></div>
   </main>
   <script>
@@ -99,11 +99,11 @@
         const params = new URLSearchParams(hash);
         const k = params.get('k');
         const d = params.get('d');
-        if (!k || !d) throw new Error('Missing encrypted snapshot in URL.');
+        if (!k || !d) throw new Error('This link is incomplete. Ask for the link again.');
         const keyBytes = b64urlToBytes(k);
         const blob = b64urlToBytes(d);
         // d = [0x01 version][12-byte nonce][ciphertext || tag]; plaintext = [flag][JSON or raw DEFLATE of it].
-        if (blob.length < 30 || blob[0] !== 1) throw new Error('This snapshot link is damaged or from a newer app.');
+        if (blob.length < 30 || blob[0] !== 1) throw new Error('This link didn\'t open. Ask for the link again.');
         const iv = blob.slice(1, 13);
         const ct = blob.slice(13);
         const cryptoKey = await crypto.subtle.importKey('raw', keyBytes, { name: 'AES-GCM' }, false, ['decrypt']);
@@ -112,7 +112,7 @@
           plain = new Uint8Array(await crypto.subtle.decrypt(
             { name: 'AES-GCM', iv, additionalData: new TextEncoder().encode('licketysplit-guest-v1') }, cryptoKey, ct));
         } catch (_) {
-          throw new Error('This snapshot link is damaged or incomplete.');
+          throw new Error('This link is incomplete. Ask for the link again.');
         }
         let jsonBytes;
         if (plain[0] === 0) {
@@ -122,16 +122,16 @@
           const stream = new Blob([plain.slice(1)]).stream().pipeThrough(new DecompressionStream('deflate-raw'));
           jsonBytes = new Uint8Array(await new Response(stream).arrayBuffer());
         } else {
-          throw new Error('This snapshot link is from a newer app.');
+          throw new Error('This link didn\'t open. Ask for the link again.');
         }
         const data = JSON.parse(new TextDecoder().decode(jsonBytes));
 
-        title.textContent = data.name || 'Group Snapshot';
+        title.textContent = data.name || 'Group summary';
         const dt = data.generatedAt ? new Date(data.generatedAt).toLocaleString() : '';
-        subtitle.textContent = `${(data.members || []).length} members · ${data.currency || ''} · Snapshot from ${dt}`;
+        subtitle.textContent = `${(data.members || []).length} members · ${data.currency || ''} · As of ${dt}`;
 
         const banner = el('div', 'card');
-        banner.appendChild(el('div', 'meta', 'Decrypted locally in your browser. Zero servers saw your data.'));
+        banner.appendChild(el('div', 'meta', 'Private: only people with this link can see it.'));
         app.appendChild(banner);
 
         if (data.totals && data.totals.length) {
@@ -189,7 +189,7 @@
         if (data.truncatedCount) expCard.appendChild(el('div', 'meta', `+ ${data.truncatedCount} older expenses not shown`));
         app.appendChild(expCard);
       } catch (err) {
-        title.textContent = 'Could not open snapshot';
+        title.textContent = 'Couldn\'t open this link';
         const card = el('div', 'card');
         card.appendChild(el('div', 'err', err.message || String(err)));
         app.appendChild(card);
